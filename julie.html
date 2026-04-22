@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diagnostic de connexion - C & J</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;700&display=swap');
+
+        :root {
+            --terminal-color: #00ff41;
+            --terminal-bg: #031e0b;
+            --error-color: #ff3333;
+            --glow: 0 0 10px rgba(0, 255, 65, 0.6);
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #000;
+            font-family: 'Fira Code', monospace;
+            color: var(--terminal-color);
+            overflow-x: hidden;
+        }
+
+        /* --- EFFETS ECRAN CATHODIQUE (CRT) --- */
+        .crt::before {
+            content: " ";
+            display: block;
+            position: fixed;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            z-index: 2;
+            background-size: 100% 2px, 3px 100%;
+            pointer-events: none;
+        }
+
+        .crt::after {
+            content: " ";
+            display: block;
+            position: fixed;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            right: 0;
+            background: radial-gradient(circle, rgba(0,0,0,0) 60%, rgba(0,0,0,0.6) 100%);
+            z-index: 3;
+            pointer-events: none;
+        }
+
+        .screen {
+            animation: flicker 0.15s infinite;
+            padding: 40px;
+            max-width: 900px;
+            margin: 0 auto;
+            position: relative;
+            z-index: 1;
+            min-height: 100vh;
+            box-sizing: border-box;
+            text-shadow: var(--glow);
+        }
+
+        @keyframes flicker {
+            0% { opacity: 0.98; }
+            50% { opacity: 0.95; }
+            100% { opacity: 0.99; }
+        }
+
+        /* --- ANIMATIONS TEXTE ET CURSEUR --- */
+        #terminal {
+            white-space: pre-wrap;
+            line-height: 1.8;
+            font-size: 1.1rem;
+        }
+
+        .cursor {
+            display: inline-block;
+            width: 12px;
+            height: 1.2em;
+            background-color: var(--terminal-color);
+            vertical-align: middle;
+            animation: blink 1s step-end infinite;
+            box-shadow: var(--glow);
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0; }
+        }
+
+        /* --- EFFET GLITCH POUR L'ERREUR --- */
+        .glitch {
+            color: var(--error-color);
+            position: relative;
+            display: inline-block;
+            animation: glitch-anim 2s infinite;
+            text-shadow: 0 0 10px rgba(255, 51, 51, 0.8);
+            font-weight: bold;
+        }
+
+        @keyframes glitch-anim {
+            0% { transform: translate(0) }
+            20% { transform: translate(-2px, 1px) }
+            40% { transform: translate(-1px, -1px) }
+            60% { transform: translate(2px, 1px) }
+            80% { transform: translate(1px, -1px) }
+            100% { transform: translate(0) }
+        }
+
+        /* --- BOUTONS --- */
+        .buttons-container {
+            display: none;
+            margin-top: 50px;
+            padding-top: 30px;
+            border-top: 1px solid rgba(0, 255, 65, 0.3);
+            animation: fadeIn 2s ease-in;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .buttons-container p {
+            margin-bottom: 25px;
+            font-weight: bold;
+        }
+
+        button {
+            background-color: transparent;
+            color: var(--terminal-color);
+            border: 1px solid var(--terminal-color);
+            border-radius: 2px;
+            padding: 15px 25px;
+            font-family: 'Fira Code', monospace;
+            font-size: 1rem;
+            cursor: pointer;
+            margin-bottom: 20px;
+            display: block;
+            width: 100%;
+            text-align: left;
+            transition: all 0.3s ease;
+            text-shadow: var(--glow);
+            box-shadow: inset 0 0 10px rgba(0, 255, 65, 0.1);
+        }
+
+        button:hover {
+            background-color: var(--terminal-color);
+            color: #000;
+            box-shadow: 0 0 20px rgba(0, 255, 65, 0.8);
+            text-shadow: none;
+            font-weight: bold;
+            transform: translateX(10px);
+        }
+
+        .response-msg {
+            margin-top: 30px;
+            color: #fff;
+            font-style: italic;
+            text-shadow: 0 0 8px rgba(255, 255, 255, 0.6);
+            font-size: 1.2rem;
+        }
+
+        .highlight { color: #fff; font-weight: bold; }
+    </style>
+</head>
+<body class="crt">
+
+    <div class="screen">
+        <div id="terminal"></div><span class="cursor" id="cursor"></span>
+        
+        <div class="buttons-container" id="actions">
+            <p>> REQUÊTE SYSTÈME : Protocole de réparation prêt. Quelle est ton instruction ?</p>
+            <button onclick="reboot()">[ Exécuter : Redémarrer notre connexion ]</button>
+            <button onclick="standby()">[ Exécuter : Mode veille (J'ai encore besoin de temps) ]</button>
+        </div>
+    </div>
+
+    <script>
+        const terminal = document.getElementById('terminal');
+        const actions = document.getElementById('actions');
+        const cursor = document.getElementById('cursor');
+
+        // Fonction pour faire une pause (Promesse)
+        const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+        // Fonction pour écrire du texte caractère par caractère
+        async function typeText(text, speed = 30, isGlitch = false, isHighlight = false) {
+            let span = document.createElement('span');
+            if (isGlitch) span.className = 'glitch';
+            if (isHighlight) span.className = 'highlight';
+            terminal.appendChild(span);
+
+            for (let i = 0; i < text.length; i++) {
+                span.innerHTML += text.charAt(i);
+                window.scrollTo(0, document.body.scrollHeight);
+                await sleep(speed);
+            }
+        }
+
+        // Fonction pour générer une fausse barre de chargement
+        async function loadingBar() {
+            let barLength = 30;
+            let barSpan = document.createElement('span');
+            terminal.appendChild(barSpan);
+            
+            barSpan.innerHTML = "[";
+            for(let i=0; i<barLength; i++) {
+                barSpan.innerHTML += "#";
+                await sleep(Math.random() * 50 + 20); // Vitesse aléatoire pour faire réaliste
+            }
+            barSpan.innerHTML += "] 100%<br>";
+        }
+
+        // Fonction principale (Séquence complète)
+        async function runSequence() {
+            await sleep(1000); // Pause initiale
+
+            // 1. Phase de Boot
+            await typeText("> Initialisation du diagnostic système...\n", 20);
+            await loadingBar();
+            await typeText("> Analyse du statut de la connexion...\n", 30);
+            await sleep(800);
+            
+            // 2. Erreur critique avec Glitch
+            await typeText("> !!! ", 10, true);
+            await typeText("Erreur critique détectée : Confiance endommagée.", 30, true);
+            await typeText(" !!!\n", 10, true);
+            await sleep(1000);
+
+            await typeText("> Recherche de la cause...\n", 40);
+            await sleep(1500);
+            await typeText("> Cause trouvée : ", 30);
+            await typeText("Mon comportement.\n\n", 40, false, true);
+            await sleep(1000);
+
+            // 3. Le message d'excuse
+            await typeText("--------------------------------------------------\n", 10);
+            await typeText("          DEBUT DU PROTOCOLE D'EXCUSE             \n", 10);
+            await typeText("--------------------------------------------------\n\n", 10);
+            await sleep(1000);
+
+            // Rythme de lecture plus rapide pour les longues phrases
+            const fastSpeed = 25; 
+            
+            await typeText("Julie, je sais que j'ai vraiment merdé.\n\n", fastSpeed);
+            await sleep(500);
+            
+            await typeText("L'erreur vient de moi. J'ai jamais écouté tout ce que tu me disais, tout ce que tu voulais alors que tu demandais juste que je sois. Pendant ces derniers mois j'ai changé et plusieurs fois tu me l'as dit que c'était pas ce Corentin que tu aimais, et malgré ça tu as continué à rester à mes cotés en ayant confiance en moi. J'ai moi-même brisé cette confiance, en te mentant et en ne changeant pas.\n\n", fastSpeed);
+            await sleep(1000);
+
+            await typeText("Je comprends tout à fait que tu sois en colère et blessée.\n", fastSpeed);
+            await sleep(500);
+            
+            await typeText("Je ne cherche pas à effacer ce qui s'est passé avec un simple message.\n", fastSpeed);
+            await sleep(500);
+            
+            await typeText("Mais je tenais à te dire, de la manière la plus transparente possible, à quel point je regrette.\n", fastSpeed);
+            await sleep(800);
+            
+            await typeText("Tu es la personne la plus importante pour moi.\n", fastSpeed, false, true);
+            await sleep(800);
+            
+            await typeText("Je suis prêt à faire les efforts nécessaires pour réparer ça, si tu m'en laisses la chance.\n\n", fastSpeed);
+            await sleep(1000);
+
+            await typeText("--------------------------------------------------\n", 10);
+            await typeText("                  FIN DU MESSAGE                  \n", 10);
+            await typeText("--------------------------------------------------\n", 10);
+
+            // 4. Affichage des boutons
+            await sleep(1000);
+            cursor.style.display = 'none';
+            actions.style.display = 'block';
+            window.scrollTo(0, document.body.scrollHeight);
+        }
+
+        // Lancer la séquence
+        runSequence();
+
+        // Actions des boutons
+        function reboot() {
+            actions.innerHTML = "<p class='response-msg'>[ ACCÈS AUTORISÉ ] Système redémarré avec succès. Merci de me donner cette chance. Je t'appelle ? ❤️</p>";
+        }
+
+        function standby() {
+            actions.innerHTML = "<p class='response-msg'>[ VEILLE ACTIVÉE ] Je respecte ton besoin de temps. Je suis là quand tu seras prête. Je t'aime Julie.</p>";
+        }
+    </script>
+</body>
+</html>
